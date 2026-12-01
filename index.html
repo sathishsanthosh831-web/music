@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Player</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎵</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#dde5ec;--card:#f3f6f9;--ink:#1b2a41;--mute:#5d6f86;--line:#c3cfdb;--hot:#ff5a36;--hot-ink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#14202f;--card:#1c2b3f;--ink:#e8eef5;--mute:#93a5bb;--line:#2c3f57;--hot:#ff6f4e;--hot-ink:#1b0d08}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center;padding:16px}
+.app{width:100%;max-width:960px;display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:start}
+@media(max-width:760px){.app{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.now{text-align:center;position:sticky;top:16px}
+.disc{width:200px;height:200px;margin:4px auto 18px;border-radius:50%;background:repeating-radial-gradient(circle at 50% 50%,#101820 0 3px,#1b2a41 3px 6px);position:relative;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:spin 5s linear infinite;animation-play-state:paused}
+.disc.on{animation-play-state:running}
+.disc::before{content:"";position:absolute;inset:34%;border-radius:50%;background:var(--hot)}
+.disc::after{content:"";position:absolute;inset:48.5%;border-radius:50%;background:var(--card)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.disc{animation:none}}
+#title{font-size:20px;font-weight:800;line-height:1.25;min-height:50px;word-break:break-word}
+#sub{color:var(--mute);font-size:14px;margin-top:2px}
+.seek{display:flex;align-items:center;gap:8px;margin:16px 0 8px;font-size:12px;color:var(--mute)}
+input[type=range]{width:100%;accent-color:var(--hot)}
+.ctl{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:6px}
+button{font:inherit;cursor:pointer;border:0;color:var(--ink);background:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.ic{width:44px;height:44px;border-radius:50%;font-size:18px}
+.ic:hover{background:var(--line)}
+.play{width:64px;height:64px;border-radius:50%;background:var(--hot);color:var(--hot-ink);font-size:24px}
+.vol{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px;color:var(--mute)}
+h2{font-size:18px;font-weight:800;margin-bottom:12px}
+.up{display:grid;gap:10px;margin-bottom:22px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.up input[type=text],.search{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+.up input[type=file]{font-size:14px;color:var(--mute)}
+.btn{padding:11px 16px;border-radius:10px;background:var(--ink);color:var(--card);font-weight:600}
+.btn:disabled{opacity:.5;cursor:default}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--hot);transition:width .15s}
+#msg{font-size:13px;color:var(--mute);min-height:18px}
+#msg.err{color:var(--hot)}
+.row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 10px;border-radius:12px}
+.row:hover{background:var(--bg)}
+.row.cur{background:var(--bg);box-shadow:inset 3px 0 0 var(--hot)}
+.row .n{width:26px;text-align:center;color:var(--mute);font-size:13px}
+.row .t{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .s{color:var(--mute);font-size:12px}
+.empty{color:var(--mute);padding:20px 4px;font-size:15px}
+.search{margin-bottom:8px}
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="panel now" aria-label="Now playing">
+    <div class="disc" id="disc"></div>
+    <div id="title">Pick a song</div>
+    <div id="sub">Nothing playing</div>
+    <div class="seek"><span id="cur">0:00</span><input type="range" id="seek" min="0" max="100" value="0" step="0.1" aria-label="Seek"><span id="dur">0:00</span></div>
+    <div class="ctl">
+      <button class="ic" id="prev" aria-label="Previous">⏮</button>
+      <button class="play" id="play" aria-label="Play or pause">▶</button>
+      <button class="ic" id="next" aria-label="Next">⏭</button>
+    </div>
+    <div class="vol">🔈<input type="range" id="vol" min="0" max="1" step="0.01" value="1" aria-label="Volume"></div>
+    <audio id="audio" preload="metadata"></audio>
+  </section>
+
+  <section class="panel" aria-label="Library">
+    <h2>Upload a song</h2>
+    <form class="up" id="form">
+      <input type="text" id="name" placeholder="Song name (optional)">
+      <input type="file" id="file" accept="audio/*" required>
+      <button class="btn" id="send" type="submit">Upload</button>
+      <div class="bar" id="bar"><i id="fill"></i></div>
+      <div id="msg"></div>
+    </form>
+    <h2>All songs</h2>
+    <input class="search" id="q" type="search" placeholder="Search songs">
+    <div id="list"></div>
+  </section>
+</main>
+
+<script>
+const SERVER = "https://benjamin-precise-veterans-several.trycloudflare.com";
+const API_KEY = "81f08b1522ce747667443a0c5f41aab3";
+const MAX_MB = 25;
+
+const $ = id => document.getElementById(id);
+const audio = $("audio");
+let songs = [], shown = [], idx = -1;
+
+const fmt = s => isFinite(s) ? Math.floor(s/60) + ":" + String(Math.floor(s%60)).padStart(2,"0") : "0:00";
+const mb = b => (b/1048576).toFixed(1) + " MB";
+const streamUrl = id => `${SERVER}/api/music/stream/${id}?key=${API_KEY}`;
+
+async function load(){
+  try{
+    const r = await fetch(`${SERVER}/api/music/list`, {headers:{"X-API-Key":API_KEY}});
+    if(!r.ok) throw new Error(r.status);
+    songs = await r.json();
+    render();
+  }catch(e){
+    $("list").innerHTML = '<div class="empty">Server is not reachable right now. Check that the phone server and the tunnel are running, then refresh.</div>';
+  }
+}
+
+function render(){
+  const q = $("q").value.trim().toLowerCase();
+  shown = songs.filter(s => s.title.toLowerCase().includes(q));
+  const box = $("list");
+  box.innerHTML = "";
+  if(!shown.length){
+    box.innerHTML = '<div class="empty">' + (songs.length ? "No match." : "No songs yet. Upload the first one.") + "</div>";
+    return;
+  }
+  shown.forEach((s,i) => {
+    const b = document.createElement("button");
+    b.className = "row" + (idx>=0 && songs[idx] && songs[idx].id===s.id ? " cur" : "");
+    b.innerHTML = '<span class="n"></span><span class="t"></span><span class="s"></span>';
+    b.children[0].textContent = i+1;
+    b.children[1].textContent = s.title;
+    b.children[2].textContent = s.size ? mb(s.size) : "";
+    b.onclick = () => play(songs.indexOf(s));
+    box.appendChild(b);
+  });
+}
+
+function play(i){
+  if(i<0 || i>=songs.length) return;
+  idx = i;
+  const s = songs[i];
+  audio.src = streamUrl(s.id);
+  audio.play().catch(()=>{});
+  $("title").textContent = s.title;
+  $("sub").textContent = "Song " + (i+1) + " of " + songs.length;
+  if("mediaSession" in navigator){
+    navigator.mediaSession.metadata = new MediaMetadata({title:s.title, artist:"Music Player"});
+  }
+  render();
+}
+
+const step = d => { if(songs.length) play((idx + d + songs.length) % songs.length); };
+$("play").onclick = () => { if(idx<0){ play(0); return; } audio.paused ? audio.play() : audio.pause(); };
+$("next").onclick = () => step(1);
+$("prev").onclick = () => step(-1);
+if("mediaSession" in navigator){
+  navigator.mediaSession.setActionHandler("nexttrack", () => step(1));
+  navigator.mediaSession.setActionHandler("previoustrack", () => step(-1));
+}
+
+audio.onplay = () => { $("play").textContent = "⏸"; $("disc").classList.add("on"); };
+audio.onpause = () => { $("play").textContent = "▶"; $("disc").classList.remove("on"); };
+audio.onended = () => step(1);
+audio.onerror = () => { if(idx>=0) $("sub").textContent = "Could not play this song"; };
+audio.ontimeupdate = () => {
+  $("cur").textContent = fmt(audio.currentTime);
+  if(audio.duration) $("seek").value = audio.currentTime / audio.duration * 100;
+};
+audio.onloadedmetadata = () => { $("dur").textContent = fmt(audio.duration); };
+$("seek").oninput = e => { if(audio.duration) audio.currentTime = e.target.value/100*audio.duration; };
+$("vol").oninput = e => { audio.volume = e.target.value; };
+$("q").oninput = render;
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const f = $("file").files[0];
+  if(!f) return;
+  const msg = $("msg");
+  msg.className = "";
+  if(f.size > MAX_MB*1048576){ msg.className="err"; msg.textContent = `File is too big. Maximum is ${MAX_MB} MB.`; return; }
+  const fd = new FormData();
+  fd.append("file", f);
+  fd.append("title", $("name").value.trim() || f.name.replace(/\.[^.]+$/, ""));
+  const x = new XMLHttpRequest();
+  x.open("POST", `${SERVER}/api/music/upload`);
+  x.setRequestHeader("X-API-Key", API_KEY);
+  $("bar").style.display = "block";
+  $("send").disabled = true;
+  x.upload.onprogress = ev => { if(ev.lengthComputable) $("fill").style.width = (ev.loaded/ev.total*100) + "%"; };
+  x.onload = () => {
+    $("send").disabled = false;
+    $("bar").style.display = "none";
+    $("fill").style.width = "0";
+    if(x.status === 200 || x.status === 201){
+      msg.textContent = "Uploaded. Everyone can play it now.";
+      $("form").reset();
+      load();
+    }else{
+      msg.className = "err";
+      msg.textContent = "Upload failed (" + x.status + "). " + (x.responseText || "").slice(0,120);
+    }
+  };
+  x.onerror = () => {
+    $("send").disabled = false;
+    $("bar").style.display = "none";
+    msg.className = "err";
+    msg.textContent = "Could not reach the server.";
+  };
+  x.send(fd);
+};
+
+load();
+</script>
+</body>
+</html>
